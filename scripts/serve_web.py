@@ -14,9 +14,12 @@ DIR = os.path.join(os.path.dirname(__file__), "..", "web")
 def _free_port(start=DEFAULT_PORT):
     for port in range(start, start + 100):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            if s.connect_ex(("127.0.0.1", port)) != 0:
+            try:
+                s.bind(("127.0.0.1", port))
                 return port
-    raise RuntimeError("No free port found in range {start}–{start+99}")
+            except OSError:
+                continue
+    raise RuntimeError(f"No free port found in range {start}–{start+99}")
 
 
 def main():
@@ -33,3 +36,7 @@ def main():
     except KeyboardInterrupt:
         print("\nShutting down.", flush=True)
         server.server_close()
+
+
+if __name__ == "__main__":
+    main()

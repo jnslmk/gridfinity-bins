@@ -457,6 +457,19 @@ import Module from 'https://unpkg.com/manifold-3d@3.4.1/manifold.js';
 
 // ---------------------------------------------------------------------------
 import { setManifold, buildBin, buildBaseplate, buildLabelClip, toStlBytes, DEFAULT_PARAMS, DEFAULT_BASEPLATE_PARAMS, DEFAULT_CLIP_PARAMS } from './gridfinity.js';
+
+// Merged defaults for URL diffing — only non-default params go in query string.
+const ALL_DEFAULTS = {
+  ...DEFAULT_PARAMS,
+  bp_grids_x: DEFAULT_BASEPLATE_PARAMS.grids_x,
+  bp_grids_y: DEFAULT_BASEPLATE_PARAMS.grids_y,
+  bp_wall_thickness: DEFAULT_BASEPLATE_PARAMS.wall_thickness,
+  bp_magnet_holes: DEFAULT_BASEPLATE_PARAMS.magnet_holes,
+  bp_magnet_diameter: DEFAULT_BASEPLATE_PARAMS.magnet_diameter,
+  bp_magnet_depth: DEFAULT_BASEPLATE_PARAMS.magnet_depth,
+  bp_screw_holes: DEFAULT_BASEPLATE_PARAMS.screw_holes,
+  bp_screw_diameter: DEFAULT_BASEPLATE_PARAMS.screw_diameter,
+};
 // ---------------------------------------------------------------------------
 
 const canvas = document.getElementById('viewer');
@@ -689,32 +702,32 @@ favNameInput.addEventListener('input', () => {
   btnFavSave.disabled = !favNameInput.value.trim();
 });
 
-// ---------------------------------------------------------------------------
-// URL encoding — read/write params from ?c=<json>
-// ---------------------------------------------------------------------------
+// URL encoding — individual query params, only non-default values included.
 
 function paramsToUrl() {
   const params = serializeForm();
-  const json = JSON.stringify(params);
-  const encoded = btoa(unescape(encodeURIComponent(json)));
   const url = new URL(window.location);
-  url.searchParams.set('c', encoded);
-  url.searchParams.set('m', currentMode);
+  url.search = '';
+  if (currentMode !== 'bin') url.searchParams.set('m', currentMode);
+  for (const [k, v] of Object.entries(params)) {
+    const def = ALL_DEFAULTS[k];
+    if (def === undefined || v !== def) url.searchParams.set(k, v);
+  }
   history.replaceState(null, '', url);
 }
 
 function paramsFromUrl() {
   const url = new URL(window.location);
-  const encoded = url.searchParams.get('c');
-  if (!encoded) return false;
-  try {
-    const json = decodeURIComponent(escape(atob(encoded)));
-    const data = JSON.parse(json);
-    const applied = applyToForm(data);
-    const mode = url.searchParams.get('m');
-    if (mode === 'baseplate' || mode === 'bin') setMode(mode);
-    return applied.length > 0;
-  } catch (_) { return false; }
+  const data = {};
+  for (const [k, v] of url.searchParams) {
+    if (k === 'm') { setMode(v); continue; }
+    const def = ALL_DEFAULTS[k];
+    if (def === undefined) continue;
+    data[k] = typeof def === 'boolean' ? (v === 'true' || v === '1') :
+              typeof def === 'number' ? Number(v) : v;
+  }
+  if (Object.keys(data).length === 0) return false;
+  return applyToForm(data).length > 0;
 }
 
 // ---------------------------------------------------------------------------

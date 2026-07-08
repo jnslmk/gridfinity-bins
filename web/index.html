@@ -454,7 +454,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import Module from 'https://unpkg.com/manifold-3d@3.4.1/manifold.js';
-import { setManifold, buildBin, toStlBytes, DEFAULT_PARAMS } from './gridfinity.js';
 
 // ---------------------------------------------------------------------------
 import { setManifold, buildBin, buildBaseplate, buildLabelClip, toStlBytes, DEFAULT_PARAMS, DEFAULT_BASEPLATE_PARAMS, DEFAULT_CLIP_PARAMS } from './gridfinity.js';
@@ -830,7 +829,9 @@ async function regenerate() {
   const params = serializeForm();
   if (!paramsValid(params)) { inFlight = false; return; }
 
+  try {
   startBusy();
+    const t0 = performance.now();
     const result = currentMode === 'baseplate'
       ? buildBaseplate({
           grids_x: params.bp_grids_x || 3,
@@ -940,6 +941,7 @@ btnDownload.addEventListener('click', () => {
   if (!currentBin) return;
   const params = serializeForm();
   const t0 = performance.now();
+  try {
     const stl = toStlBytes(currentBin);
     const blob = new Blob([stl], { type: 'model/stl' });
     const url = URL.createObjectURL(blob);

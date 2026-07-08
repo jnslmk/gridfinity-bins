@@ -27,9 +27,9 @@ def main():
         (addr, port),
         http.server.SimpleHTTPRequestHandler,
     )
-    print(f"Serving browser build at http://{addr}:{port}/")
+    print(f"Serving browser build at http://{addr}:{port}/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down.")
+        print("\nShutting down.", flush=True)
         server.server_close()

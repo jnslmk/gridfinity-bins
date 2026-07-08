@@ -5,12 +5,20 @@ Web generator for Gridfinity bins. Python port of `UltraLightGridfinityBins.scad
 
 ## Run
 
-Python 3.10–3.12. The OCP backend (build123d) doesn't build on 3.13/3.14:
+Uses [uv](https://docs.astral.sh/uv/) for dependency management.
 
 ```bash
-python3.12 -m venv venv
-./venv/bin/pip install -r requirements.txt
-./venv/bin/python app.py     # http://127.0.0.1:5050/
+# Flask backend (server-side CSG, LRU STL cache)
+uv run serve              # http://127.0.0.1:5050/
+
+# Browser-only build (static, manifold-3d WASM) — the one on GitHub Pages
+uv run serve-web          # http://127.0.0.1:5051/
+```
+
+To serve the browser build on all interfaces (e.g. for LAN testing):
+
+```bash
+uv run serve-web --public
 ```
 
 All scripts assume `cwd = repo root` (relative `gridfinity` import).
@@ -139,9 +147,15 @@ All three scripts run from the repo root with no arguments and exit
 non-zero if anything diverges:
 
 ```bash
-./venv/bin/python verify_spec.py        # 24/24 spec checkpoints
-./venv/bin/python verify_reference.py   # vs Printables 265271 (need to download STLs)
-./venv/bin/python compare_geometry.py   # vs build123d (needs build123d)
+uv run python verify_spec.py        # 24/24 spec checkpoints
+uv run python verify_reference.py   # vs Printables 265271 (need to download STLs)
+uv run python compare_geometry.py   # vs build123d (needs build123d)
+```
+
+For `compare_geometry.py`, install the optional dev dependency first:
+
+```bash
+uv sync --group dev
 ```
 
 Before committing geometry changes, **always run `verify_spec.py`** —
@@ -150,8 +164,9 @@ heavy build123d.
 
 ## Gotchas
 
-* **Don't use Python 3.13/3.14** — `cadquery-ocp` has no wheels, so
-  build123d won't install. 3.12 is the sweet spot.
+* **Don't use Python 3.14+ with `build123d`** — `cadquery-ocp` has no wheels.
+  3.10–3.13 are fine. The main Flask server (`uv run serve`) works on any
+  Python ≥3.10 since it uses manifold3d, not build123d.
 * **Don't run tests without `cd <repo>`** — modules import relative to cwd.
 * **Reference STLs in `gridfinity-lite-...-model_files/` are ASCII-STL.**
   A binary reader will crash on them. `verify_reference.py` supports both
@@ -177,6 +192,6 @@ heavy build123d.
 * **All dimensions are in mm.** EPS = `1e-3` mm (= 1 µm). Tolerance
   thresholds: `0.001` for CSG-eps, `0.05` for geometry, `0.5` for
   stackability.
-* **Don't pull build123d into `requirements.txt`** — it's heavy (200 MB
-  of OCP) and only needed for `compare_geometry.py`. Anyone who wants
-  it can install it themselves.
+* **Don't pull build123d into the default dependencies** — it's heavy (200 MB
+  of OCP) and only needed for `compare_geometry.py`. It's in the `dev`
+  optional-dependency group; install with `uv sync --group dev` when needed.

@@ -8,7 +8,7 @@ import socket
 import sys
 
 DEFAULT_PORT = 5051
-DIR = os.path.join(os.path.dirname(__file__), "..", "web")
+DIR = os.path.join(os.path.dirname(__file__), "..", "docs")
 
 
 def _free_port(start=DEFAULT_PORT):

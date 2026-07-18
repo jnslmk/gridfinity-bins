@@ -29,6 +29,9 @@
     flex: 0 0 auto;
   }
   #topbar h1 { margin: 0; white-space: nowrap; }
+  #topbar .engine-badge { font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+  #topbar .engine-link { font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+  #topbar .engine-link:hover { color: var(--accent); text-decoration: underline; }
   #topbar .actions { display: flex; gap: 8px; margin: 0; flex: 0 0 auto; }
   #main { flex: 1; display: flex; min-height: 0; }
   #sidebar {
@@ -180,6 +183,8 @@
 <body>
 <header id="topbar">
   <h1>Gridfinity Bin Generator</h1>
+  <span class="engine-badge">manifold-3d engine</span>
+  <a href="pyodide.html" class="engine-link" title="Slower reference build using the original build123d/OpenCASCADE engine">build123d ⋅ Pyodide (experimental) →</a>
   <div id="status">Loading…</div>
   <div class="actions">
     <button type="button" id="btn-reset" disabled>Reset</button>
@@ -203,6 +208,11 @@
       <h3>How to use</h3>
       <p>Edit the parameters in the left sidebar — the preview is regenerated automatically (~150&nbsp;ms debounce). Viewer mouse controls: left = rotate, wheel = zoom, right = pan.</p>
       <p>This is the fully client-side build: all geometry is generated in your browser using <a href="https://github.com/elalish/manifold" style="color:var(--accent)">manifold-3d</a> WASM. No server, no telemetry, works offline once loaded.</p>
+      <p>There are two browser builds of the same generator:</p>
+      <dl>
+        <dt><b>manifold-3d</b> (this page)</dt><dd>The production engine — mesh-CSG, ~30–200&nbsp;ms per bin.</dd>
+        <dt><b><a href="pyodide.html" style="color:var(--accent)">build123d ⋅ Pyodide</a></b> (experimental)</dt><dd>Runs the original <code>gridfinity_b123.py</code> (build123d / OpenCASCADE) via Pyodide/WASM. Kept as a geometry reference — ~40× slower and pulls ~40&nbsp;MB of WASM on first load.</dd>
+      </dl>
       <p>Top-bar buttons:</p>
       <dl>
         <dt><code>Reset</code></dt><dd>Restore all fields to their defaults and clear the saved settings.</dd>

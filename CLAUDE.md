@@ -31,8 +31,11 @@ All scripts assume `cwd = repo root` (relative `gridfinity` import).
 | `gridfinity_b123.py`            | Old build123d backend — kept as a CAD reference only   |
 | `app.py`                        | Flask: GET `/`, POST `/generate`, LRU STL cache        |
 | `templates/index.html`          | Form + Three.js viewer (Flask version)                 |
-| `web/gridfinity.js`             | **Standalone JS port** — manifold-3d WASM in browser   |
-| `web/index.html`                | Form + viewer for the standalone JS version            |
+| `docs/gridfinity.js`            | **Standalone JS port** — manifold-3d WASM in browser   |
+| `docs/index.html`               | Form + viewer for the standalone JS version            |
+| `docs/pyodide.html`             | Experimental build123d-in-browser page (Pyodide/WASM)  |
+| `docs/pyodide-worker.js`        | Web Worker: boots Pyodide + OCP.wasm, runs the CAD     |
+| `docs/gridfinity_b123.py`       | Copy of `gridfinity_b123.py` imported by the worker    |
 | `compare_geometry.py`           | Regression: bbox/volume manifold vs build123d          |
 | `verify_spec.py`                | Conformance vs the official Gridfinity spec            |
 | `verify_reference.py`           | Stackability vs reference STLs (Printables 265271)     |
@@ -43,18 +46,25 @@ There are **two parallel implementations** that must stay in sync:
 
 1. **Python** (`gridfinity.py` + Flask `app.py` + `templates/index.html`) —
    server-side CSG with manifold3d Python bindings. Run with `python app.py`.
-2. **JavaScript** (`web/gridfinity.js` + `web/index.html`) — the same engine
+2. **JavaScript** (`docs/gridfinity.js` + `docs/index.html`) — the same engine
    ported to JS, runs entirely in the browser via the manifold-3d WASM build.
-   No server needed: `cd web && python3 -m http.server 5051`.
+   No server needed: `cd docs && python3 -m http.server 5051`. This is the build
+   published to GitHub Pages (from `docs/`, via `.github/workflows/pages.yml`).
+
+`docs/` also hosts an **experimental** second browser build (`pyodide.html` +
+`pyodide-worker.js`) that runs the original `gridfinity_b123.py` build123d
+engine in-browser via Pyodide/OCP.wasm — kept as a geometry reference only,
+~40× slower. The two pages link to each other. It is not part of the "keep in
+sync" contract below.
 
 Any geometry change (new SCAD layer, new parameter, new option) **must be
-applied to both `gridfinity.py` and `web/gridfinity.js`**, and any new form
+applied to both `gridfinity.py` and `docs/gridfinity.js`**, and any new form
 field must be added to **both** `templates/index.html` (Jinja-driven) and
-`web/index.html` (static, with hard-coded `value=`/`checked` defaults that
-mirror `DEFAULT_PARAMS` in `web/gridfinity.js`). Filename builders
+`docs/index.html` (static, with hard-coded `value=`/`checked` defaults that
+mirror `DEFAULT_PARAMS` in `docs/gridfinity.js`). Filename builders
 (`_build_filename` in `app.py` + `buildFilename` in both index.html files)
 also need to match. `verify_spec.py` only exercises the Python side — eyeball
-the `/web/` page after geometry changes.
+the `/docs/` page after geometry changes.
 
 Reference STLs are **not bundled in the repo** (see README). Download them
 separately into `gridfinity-lite-economical-plain-storage-bins-model_files/`

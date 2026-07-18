@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gridfinity — build123d in the browser (Pyodide/WASM)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 14px/1.4 system-ui, sans-serif;
+    background: #14171c; color: #e6e8eb;
+    display: grid;
+    grid-template: "bar bar" auto "panel view" 1fr / 340px 1fr;
+    height: 100vh;
+  }
+  #topbar {
+    grid-area: bar; display: flex; align-items: center; gap: 12px;
+    padding: 8px 14px; border-bottom: 1px solid #2a2f37; background: #171b21;
+  }
+  #topbar h1 { font-size: 15px; margin: 0; white-space: nowrap; }
+  #topbar .badge { font-size: 11px; color: #d6a94a; border: 1px solid #5c4d16; background: #2a2410; padding: 1px 6px; border-radius: 4px; }
+  #topbar .home-link { font-size: 12px; color: #8b93a1; text-decoration: none; white-space: nowrap; }
+  #topbar .home-link:hover { color: #3b82f6; text-decoration: underline; }
+  #status { color: #8b93a1; font-size: 12px; flex: 1; }
+  #status.stale { color: #d6a94a; }
+  #topbar button {
+    padding: 7px 14px; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer;
+    background: #3b82f6; color: #fff;
+  }
+  #topbar button.secondary { background: #2a3038; color: #cdd3db; }
+  #topbar button:disabled { background: #394150; color: #8b93a1; cursor: not-allowed; }
+
+  #panel { grid-area: panel; overflow-y: auto; padding: 14px; border-right: 1px solid #2a2f37; }
+  #viewer-wrap { grid-area: view; position: relative; }
+  canvas#viewer { width: 100%; height: 100%; display: block; }
+
+  .sub { color: #8b93a1; font-size: 12px; margin: 0 0 12px; }
+  .warn { background: #2a2410; border: 1px solid #5c4d16; color: #e8d48a;
+    padding: 8px 10px; border-radius: 6px; font-size: 12px; margin-bottom: 14px; }
+  fieldset { border: 1px solid #2a2f37; border-radius: 6px; margin: 0 0 12px; padding: 8px 10px 10px; }
+  legend { color: #9aa4b2; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 0 4px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; }
+  .row label { flex: 1; }
+  input[type=number] { width: 90px; background: #0f1216; color: #e6e8eb; border: 1px solid #333a44; border-radius: 4px; padding: 3px 6px; }
+  select { background: #0f1216; color: #e6e8eb; border: 1px solid #333a44; border-radius: 4px; padding: 3px 6px; }
+  #log { margin-top: 12px; font: 11px/1.35 ui-monospace, monospace; color: #9aa4b2;
+    white-space: pre-wrap; max-height: 200px; overflow-y: auto;
+    background: #0f1216; border: 1px solid #262b33; border-radius: 6px; padding: 8px; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(20,23,28,.72); color: #cdd3db; font-size: 13px; text-align: center; padding: 20px; }
+  #overlay.hidden { display: none; }
+</style>
+</head>
+<body>
+<div id="topbar">
+  <h1>build123d ⋅ Pyodide</h1>
+  <span class="badge">experimental</span>
+  <a href="index.html" class="home-link" title="The fast production build using the manifold-3d engine">← manifold-3d (main generator)</a>
+  <span id="status">Booting…</span>
+  <button type="button" id="btn-generate" disabled>Loading…</button>
+  <button type="button" id="btn-download" class="secondary" disabled>Download STL</button>
+</div>
+
+<div id="panel">
+  <p class="sub">Runs the original <code>gridfinity_b123.py</code> (build123d / OpenCASCADE)
+     entirely client-side via Pyodide + OCP.wasm.</p>
+  <div class="warn">
+    ⚠ Changing a value auto-regenerates, but each bin takes <b>~6&nbsp;s (small) to
+    ~19&nbsp;s (large, e.g. 4×2×6)</b> — build123d/OpenCASCADE is ~40× slower than the
+    manifold engine on the main page. First load also pulls ~40&nbsp;MB of WASM.
+  </div>
+
+  <form id="form">
+    <fieldset>
+      <legend>Grid</legend>
+      <div class="row"><label>Grids X</label><input type="number" name="grids_x" step="0.5" value="1"></div>
+      <div class="row"><label>Grids Y</label><input type="number" name="grids_y" step="0.5" value="2"></div>
+      <div class="row"><label>Grids Z</label><input type="number" name="grids_z" step="1" value="3"></div>
+      <div class="row"><label>Wall thickness</label><input type="number" name="wall_thickness" step="0.1" value="1"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Half grid</legend>
+      <div class="row"><label>Half grid right</label><input type="checkbox" name="half_grid_right" checked></div>
+      <div class="row"><label>Half grid top</label><input type="checkbox" name="half_grid_top" checked></div>
+      <div class="row"><label>Half-sized base</label><input type="checkbox" name="half_grid_base"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Ultra-light</legend>
+      <div class="row"><label>Ultra-light base</label><input type="checkbox" name="ultra_light_base" checked></div>
+      <div class="row"><label>Ultra-light labels</label><input type="checkbox" name="ultra_light_labels" checked></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Magnets</legend>
+      <div class="row"><label>Magnets</label><input type="checkbox" name="magnets"></div>
+      <div class="row"><label>Diameter</label><input type="number" name="magnet_diameter" step="0.05" value="6.15"></div>
+      <div class="row"><label>Depth</label><input type="number" name="magnet_depth" step="0.1" value="2.2"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Dividers</legend>
+      <div class="row"><label>Dividers</label><input type="checkbox" name="dividers"></div>
+      <div class="row"><label>Dividers X</label><input type="number" name="dividers_x" step="1" value="0"></div>
+      <div class="row"><label>Dividers Y</label><input type="number" name="dividers_y" step="1" value="1"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Labels</legend>
+      <div class="row"><label>Labels</label><input type="checkbox" name="labels"></div>
+      <div class="row"><label>Per section</label><input type="checkbox" name="label_for_each_section" checked></div>
+      <div class="row"><label>Position</label>
+        <select name="label_position">
+          <option>Full</option><option>Left</option><option>Center</option><option>Right</option>
+        </select>
+      </div>
+      <div class="row"><label>Width</label><input type="number" name="label_width" step="1" value="30"></div>
+      <div class="row"><label>Depth</label><input type="number" name="label_depth" step="1" value="13"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Scoop</legend>
+      <div class="row"><label>Scoops</label><input type="checkbox" name="scoops"></div>
+      <div class="row"><label>Radius</label><input type="number" name="scoop_radius" step="1" value="15"></div>
+    </fieldset>
+  </form>
+
+  <div id="log"></div>
+</div>
+
+<div id="viewer-wrap">
+  <canvas id="viewer"></canvas>
+  <div id="overlay">Booting Python WebAssembly runtime…</div>
+</div>
+
+<!-- Pyodide itself is loaded inside pyodide-worker.js (off the main thread). -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+// --------------------------------------------------------------------------
+// Three.js viewer (mirrors docs/index.html: Z-up, grid on XY)
+// --------------------------------------------------------------------------
+const canvas = document.getElementById('viewer');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1c1f24);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.1;
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(120, 80, 200); scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(-80, -120, 80); scene.add(fill);
+const grid = new THREE.GridHelper(420, 21, 0x444444, 0x333333); grid.rotation.x = Math.PI / 2; scene.add(grid);
+const material = new THREE.MeshStandardMaterial({ color: 0x4aa3ff, metalness: 0.1, roughness: 0.55, flatShading: true });
+let currentMesh = null;
+
+function frameMesh(mesh) {
+  const box = new THREE.Box3().setFromObject(mesh);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  controls.target.copy(center);
+  const dist = Math.max(size.x, size.y, size.z) * 1.6 + 30;
+  camera.position.set(center.x + dist*0.7, center.y - dist, center.z + dist*0.6);
+  camera.near = 0.1; camera.far = dist * 10; camera.updateProjectionMatrix();
+  controls.update();
+}
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize();
+(function loop(){ controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+
+let keepView = false;   // don't re-frame the camera on re-generation of the same-ish model
+function showStl(bytes) {
+  const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const geom = new STLLoader().parse(buf);
+  geom.computeVertexNormals();
+  if (currentMesh) { scene.remove(currentMesh); currentMesh.geometry.dispose(); }
+  currentMesh = new THREE.Mesh(geom, material);
+  scene.add(currentMesh);
+  if (!keepView) { frameMesh(currentMesh); keepView = true; }
+}
+
+// --------------------------------------------------------------------------
+// UI wiring
+// --------------------------------------------------------------------------
+const logEl = document.getElementById('log');
+const overlay = document.getElementById('overlay');
+const statusEl = document.getElementById('status');
+const btnGen = document.getElementById('btn-generate');
+const btnDl = document.getElementById('btn-download');
+const form = document.getElementById('form');
+function log(m) { logEl.textContent += m + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+function setOverlay(t) { if (t) { overlay.textContent = t; overlay.classList.remove('hidden'); } else overlay.classList.add('hidden'); }
+function setStatus(t, stale) { statusEl.textContent = t; statusEl.classList.toggle('stale', !!stale); }
+
+let lastStl = null;
+function params() {
+  const p = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'checkbox') p[el.name] = el.checked;
+    else if (el.type === 'number') p[el.name] = parseFloat(el.value);
+    else p[el.name] = el.value;
+  }
+  return p;
+}
+function triCount(bytes) {           // binary STL: uint32 at offset 80
+  return new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true);
+}
+
+// --------------------------------------------------------------------------
+// Worker: Pyodide + build123d runs OFF the main thread, so the UI never freezes
+// during the (slow) OpenCASCADE build. The worker also caches generated STLs by
+// parameter set, so revisiting a config returns instantly.
+// --------------------------------------------------------------------------
+const worker = new Worker('./pyodide-worker.js');
+
+let reqId = 0;
+let busy = false;
+let pendingParams = null;   // newest params awaiting a free worker
+let lastSentKey = null;
+let debounceTimer = null;
+
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.type === 'status') { setOverlay(m.text); log(m.text); }
+  else if (m.type === 'log') { log(m.text); }
+  else if (m.type === 'ready') {
+    setOverlay(null);
+    btnGen.textContent = 'Generate';
+    requestGen(params());               // auto-run the default bin
+  }
+  else if (m.type === 'result') {
+    busy = false;
+    btnGen.disabled = false;
+    const bytes = new Uint8Array(m.stl);
+    lastStl = bytes;
+    const tris = triCount(bytes);
+    showStl(bytes);
+    setStatus(m.cached
+      ? `Cached — ${tris.toLocaleString()} triangles`
+      : `Generated in ${(m.wallMs/1000).toFixed(1)} s — ${tris.toLocaleString()} triangles`, false);
+    log(`ok: ${tris.toLocaleString()} tris, ${bytes.length.toLocaleString()} B`
+      + (m.cached ? ' (cache hit)' : `, build123d ${m.cadMs} ms`));
+    btnDl.disabled = false;
+    // A newer param set arrived while we were busy — regenerate for it.
+    if (pendingParams && JSON.stringify(pendingParams) !== lastSentKey) {
+      const p = pendingParams; pendingParams = null; requestGen(p);
+    } else pendingParams = null;
+  }
+  else if (m.type === 'error') {
+    busy = false;
+    btnGen.disabled = false;
+    setStatus('failed — see log', true);
+    log('ERROR: ' + m.message);
+    if (m.id === undefined) setOverlay('Boot failed — see log. ' + m.message);
+  }
+};
+
+// Overlap guard: only one job in flight; newer changes coalesce into pendingParams.
+function requestGen(p) {
+  const key = JSON.stringify(p);
+  if (busy) {
+    pendingParams = p;
+    setStatus('queued — waiting for current build…', true);
+    return;
+  }
+  busy = true;
+  btnGen.disabled = true;
+  lastSentKey = key;
+  setStatus('generating… (build123d is slow — up to ~20 s)', true);
+  worker.postMessage({ type: 'generate', id: ++reqId, params: p });
+}
+
+// Debounced auto-regenerate on any form change.
+function scheduleRegen() {
+  setStatus('params changed — regenerating shortly…', true);
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => requestGen(params()), 500);
+}
+form.addEventListener('input', scheduleRegen);
+form.addEventListener('change', scheduleRegen);
+
+btnGen.addEventListener('click', () => { clearTimeout(debounceTimer); requestGen(params()); });
+btnDl.addEventListener('click', () => {
+  if (!lastStl) return;
+  const p = params();
+  const name = `gridfinity_b123_${p.grids_x}x${p.grids_y}x${p.grids_z}.stl`;
+  const blob = new Blob([lastStl], { type: 'model/stl' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  URL.revokeObjectURL(a.href);
+});
+</script>
+</body>
+</html>
